@@ -6,3 +6,4 @@
 -keepclasseswithmembers,includedescriptorclasses class org.jni_zero.** {
     @org.jni_zero.CalledByNative *;
 }
+-keep class com.google.genai.** { *; }

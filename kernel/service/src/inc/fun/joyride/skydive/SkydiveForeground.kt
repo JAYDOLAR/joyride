@@ -13,6 +13,11 @@ import android.widget.Toast
 import inc.`fun`.joyride.MainActivity
 import inc.`fun`.joyride.R
 import inc.`fun`.joyride.StartWidget
+import inc.`fun`.joyride.AiProvider
+import inc.`fun`.joyride.GeminiApiKeyStore
+import inc.`fun`.joyride.GeminiImageDetail
+import inc.`fun`.joyride.GeminiScreenSettings
+import inc.`fun`.joyride.GeminiUsageStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
@@ -35,6 +40,8 @@ class SkydiveForeground : android.app.Service() {
     private var controls: SkydiveOverlays? = null
     private var gesture: SkydiveGesture? = null
     private var peer: SkydivePeer? = null
+    private var gemini: GeminiLivePeer? = null
+    private var geminiImageDetail = GeminiImageDetail.STANDARD
     private var target: SkydiveWindows.Target? = null
     private var serial = 0L
     private var w = 0
@@ -55,8 +62,14 @@ class SkydiveForeground : android.app.Service() {
         if (active != null) return START_NOT_STICKY
         val projection = intent?.getParcelableExtra("projection", Intent::class.java)
         val task = intent?.getStringExtra("task")
+        val provider = AiProvider.parse(intent?.getStringExtra("provider"))
         val access = SkydiveWindows.instance
-        if (access == null || task == null || projection == null) { stopSelf(); return START_NOT_STICKY }
+        val credentialsReady = provider != AiProvider.GEMINI || GeminiApiKeyStore(this).configured
+        if (access == null || task == null || !credentialsReady ||
+            (provider == AiProvider.OPENAI && projection == null)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         ax = access
         ax.dismissEndAlert()
         val manager = getSystemService(NotificationManager::class.java)!!
@@ -65,8 +78,10 @@ class SkydiveForeground : android.app.Service() {
         val note = Notification.Builder(this, "session").setSmallIcon(R.drawable.notification_cursor)
             .setContentTitle(getString(R.string.session_active)).setContentText("Tap to stop sharing and control")
             .setContentIntent(stop).setOngoing(true).build()
-        val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-        startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
+        val serviceType = if (provider == AiProvider.GEMINI) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        startForeground(1, note, serviceType)
         current.value = this
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
@@ -76,7 +91,13 @@ class SkydiveForeground : android.app.Service() {
             MainActivity.update(getString(R.string.connecting))
             StartWidget.refresh(this)
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
-            peer = SkydivePeer(this, task, projection, captureSize()).also { it.start() }
+            if (provider == AiProvider.GEMINI) {
+                val settings = GeminiScreenSettings(this)
+                geminiImageDetail = settings.imageDetail
+                gemini = GeminiLivePeer(this, captureSize(geminiImageDetail.shortEdge), settings).also { it.start() }
+            } else {
+                peer = SkydivePeer(this, task, projection!!, captureSize()).also { it.start() }
+            }
             main.postDelayed(deadline, handshake.toLong())
             main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
                 transport.getLong("skydiveCallMs"))
@@ -93,7 +114,8 @@ class SkydiveForeground : android.app.Service() {
         Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
 
-    private fun captureSize() = SkydiveVideo.captureSize(screen.width(), screen.height())
+    private fun captureSize(shortEdge: Int = 540) =
+        SkydiveVideo.captureSize(screen.width(), screen.height(), shortEdge)
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -113,6 +135,7 @@ class SkydiveForeground : android.app.Service() {
             w = 0
             h = 0
             peer?.resize(captureSize())
+            gemini?.resize(captureSize(geminiImageDetail.shortEdge))
         }
         controls?.targetChanged(next != null)
         target = next
@@ -123,7 +146,13 @@ class SkydiveForeground : android.app.Service() {
         generation = if (target == null) -1L else ++serial
         gesture?.cancel()
         peer?.interrupt()
+        gemini?.interrupt()
     }
+
+    fun screenshot(width: Int, height: Int, quality: Int, done: (ByteArray?, String?) -> Unit) =
+        ax.screenshotJpeg(width, height, quality, done)
+
+    internal fun geminiUsage() = gemini?.usageSnapshot()
 
     fun frame(epoch: Long, stamp: Long, width: Int, height: Int): Boolean {
         if (active !== this || epoch != generation || epoch < 0) return false
@@ -185,6 +214,12 @@ class SkydiveForeground : android.app.Service() {
         gesture?.cancel()
         unregisterReceiver(locked)
         peer?.close()
+        gemini?.let { session ->
+            val usage = session.usageSnapshot()
+            if (!GeminiUsageStore(this).saveLastSession(usage))
+                Log.w("Joyride", "Could not save Gemini usage summary")
+            session.close()
+        }
         val pillShown = try {
             timedOut && reason != null && controls?.showEndPill(reason) == true
         } catch (e: RuntimeException) {

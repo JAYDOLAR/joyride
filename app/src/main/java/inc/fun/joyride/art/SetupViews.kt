@@ -35,8 +35,8 @@ import inc.`fun`.joyride.R
 import kotlin.math.roundToInt
 
 internal fun Context.dp(value: Int) = (resources.displayMetrics.density * value).roundToInt()
-private val ink = 0xffe6e6e6.toInt()
-private val muted = 0xffa1a1a6.toInt()
+internal val ink = 0xffe6e6e6.toInt()
+internal val muted = 0xffa1a1a6.toInt()
 
 // MainActivity already accounts for the system bars and display cutout.
 private fun View.setPagePadding(top: Int = 0) {
@@ -44,11 +44,17 @@ private fun View.setPagePadding(top: Int = 0) {
     setPadding(side, top, side, context.dp(24))
 }
 
-private fun Context.label(words: CharSequence, size: Int = 15, color: Int = muted, weight: Int = 500) =
+internal fun Context.label(
+    words: CharSequence,
+    size: Int = 15,
+    color: Int = muted,
+    weight: Int = 500,
+    gravity: Int = Gravity.CENTER,
+) =
     TextView(this).apply {
         text = words
         textSize = size.toFloat()
-        gravity = Gravity.CENTER
+        this.gravity = gravity
         includeFontPadding = false
         setTextColor(color)
         setLineSpacing(dp(2).toFloat(), 1f)
@@ -62,7 +68,7 @@ private fun Context.title(words: CharSequence) = label(words, 24, ink).apply {
     minimumHeight = lineHeight
 }
 
-private fun Context.pill(words: String, primary: Boolean = true, tap: () -> Unit) =
+internal fun Context.pill(words: String, primary: Boolean = true, tap: () -> Unit) =
     object : Button(this) {
         override fun setPressed(pressed: Boolean) {
             super.setPressed(pressed)
@@ -255,12 +261,13 @@ private fun Context.illustration(scene: SkyView.Scene) = FrameLayout(this).apply
 
 /** The two account and access steps share nOS's title, interactive stage and footer. */
 internal class SetupView(
-    context: Context, access: Boolean, back: () -> Unit, private val primary: () -> Unit, skip: () -> Unit
+    context: Context, access: Boolean, back: () -> Unit, private val primary: () -> Unit,
+    private val skip: () -> Unit
 ) : LinearLayout(context) {
     private val heading = context.title("")
     private val detail = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val action = context.pill("", tap = primary)
-    private val later = context.pill("Skip for now", false, skip)
+    private val later = context.pill(context.getString(R.string.skip_for_now), false, skip)
     private val center: FrameLayout
 
     init {
@@ -359,13 +366,18 @@ internal class SetupView(
         }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 
-    fun show(title: String, body: CharSequence, button: String, canSkip: Boolean = false, busy: Boolean = false) {
+    fun show(
+        title: String, body: CharSequence, button: String, canSkip: Boolean = false, busy: Boolean = false,
+        secondary: String? = null, onSecondary: (() -> Unit)? = null
+    ) {
         heading.text = title
         detail.text = body
         action.text = button
         action.isEnabled = !busy
         action.alpha = if (busy) .6f else 1f
-        later.visibility = if (canSkip) VISIBLE else GONE
+        later.text = secondary ?: context.getString(R.string.skip_for_now)
+        later.setOnClickListener { if (secondary != null) onSecondary?.invoke() else skip() }
+        later.visibility = if (canSkip || secondary != null) VISIBLE else GONE
     }
 }
 
@@ -548,7 +560,13 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
         panel.show(signing, finishing, canResume, error)
     }
 
-    fun show(live: Boolean, pending: Boolean, message: String, addWidget: (() -> Unit)? = null) {
+    fun show(
+        live: Boolean,
+        pending: Boolean,
+        message: String,
+        addWidget: (() -> Unit)? = null,
+        allowOptionsDuringLive: Boolean = false,
+    ) {
         access?.let {
             removeView(it)
             access = null
@@ -559,7 +577,7 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
         button.contentDescription = context.getString(if (live) R.string.stop_session else R.string.start_voice)
         button.isEnabled = live || !pending
         button.isLongClickable = !live && !pending
-        menu.visibility = if (live || pending) INVISIBLE else VISIBLE
+        menu.visibility = if (pending || (live && !allowOptionsDuringLive)) INVISIBLE else VISIBLE
         if (addWidget != null && !live && !pending && message.isEmpty()) {
             status.setText(R.string.add_widget)
             status.setTextColor(0xff67b3ff.toInt())

@@ -2,7 +2,7 @@
 
 An experimental port of OpenAI's Skydive to Android. **[Install Here](https://github.com/fundotinc/joyride/releases/latest)**
 
-Joyride requires access to OpenAI’s Skydive, which is currently available to **ChatGPT Pro** users in supported regions outside the EU, Switzerland and the UK. See the [OpenAI announcement](https://openai.com/index/meet-skydive/) for full eligibility criteria.
+Joyride can connect to OpenAI’s Skydive, currently available to **ChatGPT Pro** users in supported regions outside the EU, Switzerland and the UK, or to Gemini Live using your own Google AI Studio API key. See the [OpenAI announcement](https://openai.com/index/meet-skydive/) for Skydive eligibility.
 
 You’ll also need an ARM64 phone running **Android 13 or later**.
 
@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 ## How to use
 
 1. Unpack the Joyride package.
-2. Sign in with ChatGPT.
+2. Choose **OpenAI (ChatGPT)** or **Gemini Live**. OpenAI requires a ChatGPT sign-in; Gemini requires a Google AI Studio API key.
 3. Tap **Enable app access**, then turn on [**Joyride Controls**](docs/controls.jpg) in Android’s Accessibility settings.
 4. Tap **Start**.
 
@@ -25,7 +25,9 @@ To launch from Quick Settings, open the **•••** menu, choose **Add to Quic
 
 To add a home screen widget, open the **•••** menu and choose [**Add Widget to Home**](docs/widget.png). Tap Joy in the widget to start a session. The widget stays empty until the session ends and Joy returns.
 
-During a session, Joyride shares your screen and microphone audio with OpenAI. Return to Joyride and tap **Stop** to end sharing. Sessions end automatically after 10 minutes.
+During a session, Joyride shares your screen and microphone audio with the selected provider. Gemini keys are encrypted on-device with Android Keystore; they are used directly by the app and are not sent to a Joyride server. Gemini screenshots and microphone audio are sent to Google. OpenAI continues to use its existing sign-in and Skydive flow. Return to Joyride and tap **Stop** to end sharing. Sessions end automatically after 10 minutes.
+
+To switch providers, change your Gemini API key, or open the **Gemini profile**, use **More options**. The profile lets you choose the Gemini Live model, screen update pace (about 1 or 2 images per second), and image detail (standard or high). It also shows current-session and last-session API-reported token counts. Faster updates, higher detail, and some models may use more data or be unavailable to some API keys. Usage counts are not a dollar-cost estimate. Settings apply to the next session. **Remove Gemini API key** deletes the saved key from this device.
 
 ## Develop
 

@@ -4,7 +4,10 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.hardware.display.DisplayManager
 import android.os.PowerManager
+import android.util.Log
 import android.text.InputType
 import android.view.View
 import android.view.WindowManager
@@ -12,8 +15,10 @@ import android.view.accessibility.*
 import android.view.inputmethod.EditorInfo
 import inc.`fun`.joyride.MainActivity
 import inc.`fun`.joyride.StartWidget
+import java.util.concurrent.Executors
 
 class SkydiveWindows : AccessibilityService() {
+    private val screenshotExecutor = Executors.newSingleThreadExecutor { Thread(it, "Joyride-screenshot") }
     companion object {
         var instance: SkydiveWindows? = null
             private set
@@ -37,6 +42,51 @@ class SkydiveWindows : AccessibilityService() {
         val active = SkydiveForeground.active ?: return
         if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) active.interruptInput()
         active.observe()
+    }
+
+    fun screenshotJpeg(width: Int, height: Int, quality: Int = 75, done: (ByteArray?, String?) -> Unit) {
+        try {
+            takeScreenshot(DisplayManager.DEFAULT_DISPLAY, screenshotExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    val buffer = result.hardwareBuffer
+                    var hardware: Bitmap? = null
+                    var scaled: Bitmap? = null
+                    val image = try {
+                        val source = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                            ?: throw IllegalStateException("Could not read screenshot")
+                        hardware = source
+                        val bitmap = Bitmap.createScaledBitmap(source, width, height, true)
+                        scaled = bitmap
+                        java.io.ByteArrayOutputStream().use { output ->
+                            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output))
+                                throw IllegalStateException("Could not encode screenshot")
+                            output.toByteArray()
+                        }
+                    } catch (failure: RuntimeException) {
+                        Log.w("Joyride", "Could not capture screen image", failure)
+                        null
+                    } finally {
+                        if (scaled != null && scaled !== hardware) scaled.recycle()
+                        buffer.close()
+                    }
+                    if (image == null) done(null, "Could not capture the screen")
+                    else done(image, null)
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    Log.w("Joyride", "Accessibility screenshot failed: $errorCode")
+                    done(null, "Could not capture the screen")
+                }
+            })
+        } catch (failure: RuntimeException) {
+            Log.w("Joyride", "Accessibility screenshot request failed", failure)
+            done(null, "Could not capture the screen")
+        }
+    }
+
+    override fun onDestroy() {
+        screenshotExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     // The non-interactive pill outlives the foreground session.
