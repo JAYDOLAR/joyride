@@ -7,6 +7,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -261,14 +262,41 @@ private fun Context.illustration(scene: SkyView.Scene) = FrameLayout(this).apply
 
 /** The two account and access steps share nOS's title, interactive stage and footer. */
 internal class SetupView(
-    context: Context, access: Boolean, back: () -> Unit, private val primary: () -> Unit,
+    context: Context, private val access: Boolean, back: () -> Unit, private val primary: () -> Unit,
     private val skip: () -> Unit
 ) : LinearLayout(context) {
     private val heading = context.title("")
+    private val poweredPrefix = context.title("I'm powered by ").apply {
+        isAccessibilityHeading = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    private val poweredWord = context.title("ChatGPT").apply {
+        isAccessibilityHeading = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        gravity = Gravity.START
+        cameraDistance = 8_000f * resources.displayMetrics.density
+    }
+    private val poweredRow = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER
+        isAccessibilityHeading = true
+        contentDescription = "I'm powered by ChatGPT and Gemini"
+        addView(poweredPrefix, WRAP_CONTENT, WRAP_CONTENT)
+        addView(poweredWord, WRAP_CONTENT, WRAP_CONTENT)
+    }
     private val detail = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val action = context.pill("", tap = primary)
     private val later = context.pill(context.getString(R.string.skip_for_now), false, skip)
     private val center: FrameLayout
+    private var showingGemini = false
+    private var cyclingPoweredBy = false
+    private val swapTask = object : Runnable {
+        override fun run() {
+            if (!cyclingPoweredBy || !isAttachedToWindow || !isShown) return
+            swingNextProvider()
+            postDelayed(this, 2_600L)
+        }
+    }
 
     init {
         orientation = VERTICAL
@@ -279,7 +307,12 @@ internal class SetupView(
             background = null
             setOnClickListener { back() }
         }, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = -context.dp(18) })
-        addView(heading, MATCH_PARENT, WRAP_CONTENT)
+        if (access) {
+            addView(heading, MATCH_PARENT, WRAP_CONTENT)
+        } else {
+            poweredWord.minWidth = poweredWord.paint.measureText("ChatGPT").toInt() + context.dp(2)
+            addView(poweredRow, MATCH_PARENT, WRAP_CONTENT)
+        }
         val kind = if (access) SkyView.Scene.ACCESS else SkyView.Scene.SIGN_IN
         center = object : FrameLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -295,6 +328,93 @@ internal class SetupView(
         addView(detail, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = context.dp(20) })
         addView(action, MATCH_PARENT, WRAP_CONTENT)
         addView(later, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
+    }
+
+    private fun skyArt(): SkyView? =
+        (center.getChildAt(0) as? FrameLayout)?.getChildAt(0) as? SkyView
+
+    private fun applyProviderWord(gemini: Boolean) {
+        poweredWord.text = if (gemini) "Gemini" else "ChatGPT"
+        if (gemini) {
+            val w = poweredWord.paint.measureText("Gemini").coerceAtLeast(1f)
+            poweredWord.paint.shader = LinearGradient(
+                0f, 0f, w, 0f,
+                intArrayOf(0xff4285f4.toInt(), 0xff9b72cb.toInt(), 0xffd96570.toInt()),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        } else {
+            poweredWord.paint.shader = null
+            poweredWord.setTextColor(ink)
+        }
+        poweredWord.invalidate()
+        skyArt()?.setEmblemGemini(gemini)
+    }
+
+    private fun swingNextProvider() {
+        val next = !showingGemini
+        showingGemini = next
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            applyProviderWord(next)
+            return
+        }
+        poweredWord.animate().cancel()
+        poweredWord.animate()
+            .rotationX(-88f)
+            .translationY(-context.dp(8).toFloat())
+            .alpha(0f)
+            .setDuration(220L)
+            .withEndAction {
+                if (!isAttachedToWindow) return@withEndAction
+                applyProviderWord(next)
+                poweredWord.rotationX = 88f
+                poweredWord.translationY = context.dp(8).toFloat()
+                poweredWord.animate()
+                    .rotationX(0f)
+                    .translationY(0f)
+                    .alpha(1f)
+                    .setDuration(340L)
+                    .setInterpolator(OvershootInterpolator(1.4f))
+                    .start()
+            }
+            .start()
+    }
+
+    fun enablePoweredBySwing(preferGeminiFirst: Boolean) {
+        if (access) return
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            cyclingPoweredBy = false
+            removeCallbacks(swapTask)
+            poweredPrefix.text = "I'm powered by "
+            poweredWord.minWidth = 0
+            poweredWord.paint.shader = null
+            poweredWord.text = "ChatGPT & Gemini"
+            skyArt()?.setEmblemGemini(preferGeminiFirst)
+            return
+        }
+        if (!cyclingPoweredBy) {
+            showingGemini = preferGeminiFirst
+            applyProviderWord(preferGeminiFirst)
+            cyclingPoweredBy = true
+        }
+        removeCallbacks(swapTask)
+        postDelayed(swapTask, 2_200L)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (!access && cyclingPoweredBy) {
+            removeCallbacks(swapTask)
+            if (isVisible && ValueAnimator.areAnimatorsEnabled()) {
+                postDelayed(swapTask, 2_200L)
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(swapTask)
+        poweredWord.animate().cancel()
+        super.onDetachedFromWindow()
     }
 
     fun showAccessHelp(retrying: Boolean, appInfo: () -> Unit, guide: () -> Unit,
@@ -370,7 +490,7 @@ internal class SetupView(
         title: String, body: CharSequence, button: String, canSkip: Boolean = false, busy: Boolean = false,
         secondary: String? = null, onSecondary: (() -> Unit)? = null
     ) {
-        heading.text = title
+        if (access) heading.text = title
         detail.text = body
         action.text = button
         action.isEnabled = !busy

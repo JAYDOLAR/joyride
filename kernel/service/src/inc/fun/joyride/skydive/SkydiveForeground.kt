@@ -81,7 +81,15 @@ class SkydiveForeground : android.app.Service() {
         val serviceType = if (provider == AiProvider.GEMINI) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
                 if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-        startForeground(1, note, serviceType)
+        try {
+            startForeground(1, note, serviceType)
+        } catch (failure: Exception) {
+            Log.w("Joyride", "Could not enter foreground for session", failure)
+            Toast.makeText(this, "Could not start Joyride voice service. Open Joyride and try again.", Toast.LENGTH_SHORT).show()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        JoyrideLog.init(this)
         current.value = this
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
@@ -94,9 +102,13 @@ class SkydiveForeground : android.app.Service() {
             if (provider == AiProvider.GEMINI) {
                 val settings = GeminiScreenSettings(this)
                 geminiImageDetail = settings.imageDetail
-                gemini = GeminiLivePeer(this, captureSize(geminiImageDetail.shortEdge), settings).also { it.start() }
+                val cap = captureSize(geminiImageDetail.shortEdge)
+                JoyrideLog.i("session.start", "provider=GEMINI screen=${screen.width()}x${screen.height()} capture=${cap.first}x${cap.second} model=${settings.selectedModelId} pace=${settings.pace.name} detail=${settings.imageDetail.name} mediaRes=${settings.mediaResolution.name}")
+                gemini = GeminiLivePeer(this, cap, settings).also { it.start() }
             } else {
-                peer = SkydivePeer(this, task, projection!!, captureSize()).also { it.start() }
+                val cap = captureSize()
+                JoyrideLog.i("session.start", "provider=OPENAI screen=${screen.width()}x${screen.height()} capture=${cap.first}x${cap.second}")
+                peer = SkydivePeer(this, task, projection!!, cap).also { it.start() }
             }
             main.postDelayed(deadline, handshake.toLong())
             main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
@@ -111,7 +123,7 @@ class SkydiveForeground : android.app.Service() {
         controls?.connected(voice)
         MainActivity.update(getString(if (voice) R.string.listening else R.string.working))
         observe()
-        Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
+        JoyrideLog.i("session.connected", "elapsedMs=${SystemClock.elapsedRealtime() - start} voice=$voice")
     }
 
     private fun captureSize(shortEdge: Int = 540) =
@@ -138,8 +150,10 @@ class SkydiveForeground : android.app.Service() {
             gemini?.resize(captureSize(geminiImageDetail.shortEdge))
         }
         controls?.targetChanged(next != null)
+        val prevApp = target?.app.orEmpty()
         target = next
         interruptInput()
+        JoyrideLog.d("session.window_change", "prev=${prevApp.ifEmpty { "-" }} next=${next?.app ?: "-"} gen=$generation resized=$resized")
     }
 
     fun interruptInput() {
@@ -149,8 +163,244 @@ class SkydiveForeground : android.app.Service() {
         gemini?.interrupt()
     }
 
-    fun screenshot(width: Int, height: Int, quality: Int, done: (ByteArray?, String?) -> Unit) =
+    fun screenshot(width: Int, height: Int, quality: Int, done: (ByteArray?, IntArray?, String?, Boolean) -> Unit) =
         ax.screenshotJpeg(width, height, quality, done)
+
+    fun installedApps(forceRefresh: Boolean = false) = ax.installedApps(forceRefresh)
+
+    fun openApp(query: String) = ax.openApp(query)
+
+    fun openUrl(url: String) = ax.openUrl(url)
+
+    fun deviceState() = ax.deviceState()
+
+    fun foregroundPackage() = ax.foregroundPackage()
+
+    fun deviceControl(command: String, value: Int?, text: String? = null) = ax.deviceControl(command, value, text)
+
+    fun systemAction(name: String, done: (Boolean, String) -> Unit) = ax.systemAction(name, done)
+
+    fun systemGesture(
+        gesture: String,
+        normX: Int?,
+        normY: Int?,
+        normX1: Int?,
+        normY1: Int?,
+        normX2: Int?,
+        normY2: Int?,
+        normSpan: Int?,
+        durationMs: Long,
+        holdMs: Long,
+        customPaths: List<List<Int>>?,
+        done: (Boolean, String) -> Unit,
+    ) {
+        if (isApprovalShowing) return done(false, "Waiting for user to tap Allow or Cancel on Joyride's confirmation prompt.")
+        ax.systemGesture(
+            gesture, normX, normY, normX1, normY1, normX2, normY2, normSpan,
+            durationMs, holdMs, customPaths,
+            { x, y, dur -> controls?.point(x, y, true, dur.coerceAtMost(240L)) },
+            done,
+        )
+    }
+
+    fun screenElements() = ax.screenElements()
+
+    val isApprovalShowing get() = controls?.isApprovalShowing == true
+
+    internal fun requestApproval(request: ApprovalRequest, done: (Boolean) -> Unit) {
+        val overlay = controls ?: return done(false)
+        overlay.requestApproval(request, done)
+    }
+
+    fun clickElement(
+        elementId: Int?,
+        query: String?,
+        actionLabel: String? = null,
+        done: (Boolean, String, List<Map<String, Any>>?) -> Unit,
+    ) {
+        if (isApprovalShowing) return done(false, "Waiting for user to tap Allow or Cancel on Joyride's confirmation prompt.", null)
+        ax.clickElement(elementId, query, { x, y -> controls?.point(x, y, true, 160) }, done, actionLabel)
+    }
+
+    fun longPress(
+        elementId: Int?,
+        query: String?,
+        normX: Int?,
+        normY: Int?,
+        durationMs: Long,
+        done: (Boolean, String, List<Map<String, Any>>?) -> Unit,
+    ) {
+        if (isApprovalShowing) return done(false, "Waiting for user to tap Allow or Cancel on Joyride's confirmation prompt.", null)
+        ax.longPress(elementId, query, normX, normY, durationMs, { x, y, hold ->
+            controls?.point(x, y, true, minOf(hold, 240L))
+        }, done)
+    }
+
+    fun doubleTap(
+        elementId: Int?,
+        query: String?,
+        normX: Int?,
+        normY: Int?,
+        done: (Boolean, String, List<Map<String, Any>>?) -> Unit,
+    ) {
+        if (isApprovalShowing) return done(false, "Waiting for user to tap Allow or Cancel on Joyride's confirmation prompt.", null)
+        ax.doubleTap(elementId, query, normX, normY, { x, y -> controls?.point(x, y, true, 140) }, done)
+    }
+
+    fun setText(
+        text: String,
+        target: String?,
+        elementId: Int?,
+        append: Boolean,
+        submit: Boolean,
+        done: (Boolean, String) -> Unit,
+    ) {
+        if (isApprovalShowing) return done(false, "Waiting for user to tap Allow or Cancel on Joyride's confirmation prompt.")
+        ax.setText(text, target, elementId, append, submit, { x, y -> controls?.point(x, y, true, 160) }, done)
+    }
+
+    fun showBanner(text: String): Pair<Boolean, String> {
+        val overlay = controls ?: return false to "Overlay is not available."
+        val ok = overlay.announce(text.trim())
+        return ok to if (ok) "Displayed banner." else "Banner text was empty or too long."
+    }
+
+    fun pointCursor(
+        elementId: Int?,
+        query: String?,
+        normX: Int?,
+        normY: Int?,
+        press: Boolean,
+        durationMs: Long,
+    ): Pair<Boolean, String> {
+        val overlay = controls ?: return false to "Overlay is not available."
+        val normPoint = if (normX != null && normY != null) normX to normY else null
+        val (_, center) = ax.resolveElementRect(elementId, query, null, normPoint)
+        if (center == null) return false to "Could not find target to point at."
+        overlay.point(center.first.toFloat(), center.second.toFloat(), press, durationMs.coerceIn(100L, 1_500L))
+        return true to "Moved cursor to target."
+    }
+
+    fun annotateScreen(
+        mode: String,
+        elementId: Int?,
+        query: String?,
+        normPoints: List<Int>?,
+        normBounds: List<Int>?,
+        text: String?,
+        color: String?,
+        sizeDp: Float?,
+    ): Pair<Boolean, String> {
+        val overlay = controls ?: return false to "Overlay is not available."
+        val sw = screen.width().coerceAtLeast(1)
+        val sh = screen.height().coerceAtLeast(1)
+        val density = ax.resources.displayMetrics.density
+        val pad = (6f * density).toInt().coerceAtLeast(4)
+        val normalizedMode = mode.trim().lowercase()
+        if (normalizedMode == "clear") {
+            val ok = overlay.draw(JSONObject().put("clear", true), sw, sh)
+            return ok to if (ok) "Cleared annotations and banner." else "Could not clear overlay."
+        }
+        val strokePx = ((sizeDp ?: 4f).coerceIn(1f, 20f) * density).coerceIn(1f, 64f)
+        val textPx = ((sizeDp ?: 18f).coerceIn(14f, 32f) * density).coerceIn(1f, 64f)
+        val inkColor = SkydiveAnnotations.normalizeColor(color, if (normalizedMode == "text") "white" else "blue")
+
+        fun addStroke(pxPoints: List<Int>): Boolean {
+            if (pxPoints.size < 2 || pxPoints.size % 2 != 0) return false
+            val payload = JSONObject()
+                .put("xy", org.json.JSONArray(pxPoints))
+                .put("color", inkColor)
+                .put("size", strokePx.toDouble())
+            return overlay.draw(payload, sw, sh)
+        }
+
+        fun addCaption(anchorX: Int, anchorY: Int, label: String): Boolean {
+            val payload = JSONObject()
+                .put("xy", org.json.JSONArray(listOf(anchorX, anchorY)))
+                .put("color", SkydiveAnnotations.normalizeColor(color, "white"))
+                .put("size", textPx.toDouble())
+                .put("text", label.trim())
+            return overlay.draw(payload, sw, sh)
+        }
+
+        val firstPoint = if (normPoints != null && normPoints.size >= 2) normPoints[0] to normPoints[1] else null
+        val (rect, center) = ax.resolveElementRect(elementId, query, normBounds, firstPoint)
+
+        val ok = when (normalizedMode) {
+            "stroke" -> {
+                if (normPoints == null || normPoints.size < 2 || normPoints.size % 2 != 0 || normPoints.size > 8192)
+                    return false to "Provide an even points list [x1,y1,x2,y2,...] (0-1000)."
+                val px = ArrayList<Int>(normPoints.size)
+                for (i in normPoints.indices step 2) {
+                    px.add(SkydiveAnnotations.denorm(normPoints[i], sw))
+                    px.add(SkydiveAnnotations.denorm(normPoints[i + 1], sh))
+                }
+                addStroke(px)
+            }
+            "highlight_box" -> {
+                val r = rect ?: return false to "Provide element_id, query, or bounds [l,t,r,b]."
+                overlay.point(r.exactCenterX(), r.exactCenterY(), false, 180)
+                val drew = addStroke(SkydiveAnnotations.boxPoints(r.left, r.top, r.right, r.bottom, sw, sh, pad))
+                if (drew && !text.isNullOrBlank()) {
+                    val (axX, axY) = SkydiveAnnotations.captionAnchor(r.left, r.top, r.right, r.bottom, sw, sh, pad)
+                    addCaption(axX, axY, text)
+                }
+                drew
+            }
+            "circle" -> {
+                val r = rect ?: run {
+                    val c = center ?: return false to "Provide element_id, query, bounds, or points [cx,cy]."
+                    val rad = (44f * density).toInt()
+                    Rect(c.first - rad, c.second - rad, c.first + rad, c.second + rad)
+                }
+                overlay.point(r.exactCenterX(), r.exactCenterY(), false, 180)
+                val drew = addStroke(SkydiveAnnotations.ellipsePoints(r.left, r.top, r.right, r.bottom, sw, sh, pad))
+                if (drew && !text.isNullOrBlank()) {
+                    val (axX, axY) = SkydiveAnnotations.captionAnchor(r.left, r.top, r.right, r.bottom, sw, sh, pad)
+                    addCaption(axX, axY, text)
+                }
+                drew
+            }
+            "underline" -> {
+                val r = rect ?: return false to "Provide element_id, query, or bounds [l,t,r,b]."
+                overlay.point(r.exactCenterX(), r.bottom.toFloat(), false, 180)
+                val drew = addStroke(SkydiveAnnotations.underlinePoints(r.left, r.bottom, r.right, sw, sh, pad))
+                if (drew && !text.isNullOrBlank()) {
+                    val (axX, axY) = SkydiveAnnotations.captionAnchor(r.left, r.top, r.right, r.bottom, sw, sh, pad)
+                    addCaption(axX, axY, text)
+                }
+                drew
+            }
+            "arrow" -> {
+                if (normPoints == null || normPoints.size != 4)
+                    return false to "Provide points [x1,y1,x2,y2] (0-1000) for arrow."
+                val x1 = SkydiveAnnotations.denorm(normPoints[0], sw)
+                val y1 = SkydiveAnnotations.denorm(normPoints[1], sh)
+                val x2 = SkydiveAnnotations.denorm(normPoints[2], sw)
+                val y2 = SkydiveAnnotations.denorm(normPoints[3], sh)
+                overlay.point(x2.toFloat(), y2.toFloat(), false, 200)
+                val drew = addStroke(SkydiveAnnotations.arrowPoints(x1, y1, x2, y2, sw, sh))
+                if (drew && !text.isNullOrBlank()) addCaption(x1, y1, text)
+                drew
+            }
+            "text" -> {
+                if (text.isNullOrBlank()) return false to "Provide non-empty text for text mode."
+                val anchor = if (rect != null) {
+                    SkydiveAnnotations.captionAnchor(rect.left, rect.top, rect.right, rect.bottom, sw, sh, pad)
+                } else center ?: return false to "Provide element_id, query, bounds, or points [x,y]."
+                overlay.point(anchor.first.toFloat(), anchor.second.toFloat(), false, 160)
+                addCaption(anchor.first, anchor.second, text)
+            }
+            else -> return false to "Unsupported mode: $mode. Use stroke, highlight_box, circle, underline, arrow, text, or clear."
+        }
+        return ok to if (ok) "Drew $normalizedMode annotation." else "Could not draw annotation on the current screen."
+    }
+
+    fun editorShortcut(shortcut: String) = ax.editorShortcut(shortcut)
+
+    fun endSoon(reason: String = "Session ended", delayMs: Long = 250L) {
+        main.postDelayed({ end(reason) }, delayMs)
+    }
 
     internal fun geminiUsage() = gemini?.usageSnapshot()
 
@@ -175,6 +425,7 @@ class SkydiveForeground : android.app.Service() {
 
     fun dispatch(method: String, p: JSONObject, done: (Boolean) -> Unit) {
         if (active !== this) return done(false)
+        if (isApprovalShowing && method != "skydive_label" && method != "skydive_ink") return done(false)
         if (method == "drag" && p.optString("phase") == "cancel") {
             gesture?.cancel(p.optLong("gesture_id", -1))
             return done(true)
@@ -243,7 +494,7 @@ class SkydiveForeground : android.app.Service() {
         } else MainActivity.update(reason.orEmpty())
         val message = reason ?: "Session ended"
         if (reason != null && !pillShown && !accessDenied) Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
-        Log.i("Joyride", "$message · $count usable frames · peak $peak in one second")
+        JoyrideLog.i("session.end", "reason=\"$message\" durationMs=${SystemClock.elapsedRealtime() - start} frames=$count peakFps=$peak")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

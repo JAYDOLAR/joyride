@@ -27,14 +27,15 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
     private int model, screen, object, rotation, part, tear, body, face, illumination;
     private int quad, viewport, rect, pulse, floorLight, dotColor;
     private int width, height;
-    private Geometry bag, ribbon, cursor, knot, tile;
+    private Geometry bag, ribbon, cursor, knot, geminiStar, tile;
     private final Scene scene;
     // The UI advances the orbit under the same lock as the character. GL draws a snapshot.
     final AppOrbit orbit;
     private final UnwrapMotion.ObjectPose[] tiles;
-    private int effects, cell;
-    private float size, age, speed;
+    private int effects, emblemScale, cell;
+    private float size, age, speed, geminiBlend;
     volatile boolean live;
+    volatile boolean showGeminiEmblem;
 
     UnwrapRenderer(Resources resources, UnwrapMotion motion, Scene scene, Consumer<String> failed) {
         this.resources = resources;
@@ -58,6 +59,7 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
             face = glGetUniformLocation(model, "face");
             illumination = glGetUniformLocation(model, "illumination");
             effects = glGetUniformLocation(model, "scene");
+            emblemScale = glGetUniformLocation(model, "emblemScale");
             quad = program(UnwrapShaders.QUAD, UnwrapShaders.OVERLAY);
             viewport = glGetUniformLocation(quad, "screen");
             rect = glGetUniformLocation(quad, "rect");
@@ -80,7 +82,10 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
                 uploadPrint(mask);
             }
             cursor = new Geometry(UnwrapMesh.cursor());
-            if (scene == Scene.SIGN_IN) knot = new Geometry(UnwrapMesh.knot());
+            if (scene == Scene.SIGN_IN) {
+                knot = new Geometry(UnwrapMesh.knot());
+                geminiStar = new Geometry(UnwrapMesh.geminiStar());
+            }
             if (orbit != null) {
                 cell = glGetUniformLocation(model, "cell");
                 tile = new Geometry(UnwrapMesh.tile());
@@ -173,9 +178,24 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
             glUniform3f(body, frame.squash, frame.taper, frame.bend);
             glUniform4f(face, frame.eyes, frame.rightEye, frame.lookX, frame.lookY);
             if (scene == Scene.SIGN_IN) {
-                draw(knot, character, 3);
+                float target = showGeminiEmblem ? 1f : 0f;
+                geminiBlend += (target - geminiBlend) * .16f;
+                if (Math.abs(target - geminiBlend) < .004f) geminiBlend = target;
+                float knotScale = Math.max(0f, Math.min(1f, 1f - geminiBlend * 2f));
+                float starScale = Math.max(0f, Math.min(1f, geminiBlend * 2f - 1f));
+                if (knotScale > .01f) {
+                    glUniform1f(emblemScale, knotScale);
+                    draw(knot, character, 3);
+                }
+                if (starScale > .01f) {
+                    glUniform1f(emblemScale, starScale);
+                    draw(geminiStar, character, 5);
+                }
+                glUniform1f(emblemScale, 1f);
                 glEnable(GL_BLEND);
                 glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            } else {
+                glUniform1f(emblemScale, 1f);
             }
             draw(cursor, character, 2);
             glDisable(GL_BLEND);

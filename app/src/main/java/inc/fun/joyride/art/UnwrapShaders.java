@@ -19,8 +19,9 @@ final class UnwrapShaders {
         uniform vec4 tear;        // tip along the seam (-1 to 1), facing side, detached strip, opening
         uniform vec3 body;        // vertical stretch, taper, lean
         uniform vec4 face;        // left and right lid opening, gaze
-        uniform highp int part;   // foil, ribbon, cursor, ChatGPT knot, app tile
+        uniform highp int part;   // foil, ribbon, cursor, ChatGPT knot, app tile, Gemini star
         uniform vec2 scene;    // lamp exposure, twist
+        uniform float emblemScale;
         out vec3 N, V, local, core;
         out vec2 uv;
 
@@ -79,7 +80,14 @@ final class UnwrapShaders {
             if (part == 3) {
                 float c = cos(scene.y), s = sin(scene.y);
                 mat2 spin = mat2(c,s,-s,c);
-                p.xy = spin*p.xy*.635 + vec2(-.135,.014);
+                p.xy = spin*p.xy*.635*emblemScale + vec2(-.135,.014);
+                p.z *= emblemScale;
+                n.xy = spin*n.xy;
+            } else if (part == 5) {
+                float c = cos(scene.y * .32), s = sin(scene.y * .32);
+                mat2 spin = mat2(c,s,-s,c);
+                p.xy = spin*p.xy*.80*emblemScale + vec2(-.135,.014);
+                p.z *= emblemScale;
                 n.xy = spin*n.xy;
             }
             if (part < 2 && tear.x > -1.) {
@@ -95,7 +103,7 @@ final class UnwrapShaders {
             local = p;
             p = rotation * p;
             n = rotation * n;
-            if (part == 2 || part == 3) squash(p, n);
+            if (part == 2 || part == 3 || part == 5) squash(p, n);
             vec3 camera = p * object.z;
             camera.z += object.w;
             V = vec3(0., 0., screen.z) - camera;
@@ -261,6 +269,16 @@ final class UnwrapShaders {
             if (part == 3) {
                 pearl = vec3(.09,.358,.682) + vec3(1.35,1.,.74)*pow(1.-facing,.93)
                     + vec3(.24,.34,.37)*max(0.,n.y) + .39*pow(shine,12.);
+            } else if (part == 5) {
+                float g = clamp((local.x * .72 + local.y * .68) * 1.45 + .5, 0., 1.);
+                vec3 gBlue = vec3(.259, .522, .957);
+                vec3 gViolet = vec3(.608, .447, .796);
+                vec3 gCoral = vec3(.851, .396, .439);
+                vec3 base = g < .5 ? mix(gBlue, gViolet, g * 2.) : mix(gViolet, gCoral, (g - .5) * 2.);
+                pearl = base * (.68 + .32 * facing)
+                    + mix(base, vec3(1.), .65) * .68 * pow(1. - facing, 1.35)
+                    + vec3(.26, .28, .35) * max(0., n.y)
+                    + .52 * pow(shine, 16.);
             } else if (part == 4) pearl = tile(pearl,n);
             color = part == 2 && scene.x > 0. ? xray(pearl, facing, n) : vec4(pearl*illumination, 1.);
         }

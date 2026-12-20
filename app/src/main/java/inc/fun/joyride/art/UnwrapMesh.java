@@ -174,6 +174,35 @@ final class UnwrapMesh {
         return m;
     }
 
+    /** Exact four-point Gemini sparkle silhouette (four tangent concave quarter-arcs),
+     *  inflated smoothly front and back like the cursor shell. */
+    static UnwrapMesh geminiStar() {
+        final int segPerArc = 16;
+        final int lonSteps = segPerArc * 4;
+        final int latSteps = 28;
+        final float R = .56f;
+        final float[] cx = { R, -R, -R, R };
+        final float[] cy = { R, R, -R, -R };
+        final double[] startA = { 1.5 * PI, 0.0, 0.5 * PI, PI };
+        UnwrapMesh mesh = new UnwrapMesh(lonSteps, latSteps, 1);
+        for (int i = 0; i <= lonSteps; i++) {
+            int arc = (i / segPerArc) % 4;
+            double t = (i % segPerArc) / (double) segPerArc;
+            double a = startA[arc] - t * (0.5 * PI);
+            float sx = cx[arc] + R * (float) cos(a);
+            float sy = cy[arc] + R * (float) sin(a);
+            float dist2 = sx * sx + sy * sy;
+            for (int j = 0; j <= latSteps; j++) {
+                double lat = PI * (j / (double) latSteps - .5);
+                float z = (float) sin(lat), r = (float) cos(lat);
+                float depth = .14f + (.09f - .06f * dist2) * r * r;
+                mesh.point(0, i, j, sx * r, sy * r, depth * z, 0, 0);
+            }
+        }
+        mesh.normals(0, 1, true);
+        return mesh;
+    }
+
     // Counter-clockwise cubics around a rounded navigation arrow. The inside corner
     // curves inward between the two feet. The eyes sit over the fullest part.
     private static final float[][] RIM = {

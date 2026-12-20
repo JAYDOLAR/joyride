@@ -45,8 +45,10 @@ internal class SkydiveVideo(context: EglBase.Context,
 
         // Keep the same pixel budget in both orientations and even H.264 dimensions.
         fun captureSize(width: Int, height: Int, shortEdge: Int = 540): Pair<Int, Int> {
-            val longEdge = shortEdge * maxOf(width, height) / minOf(width, height)
-            return if (width > height) longEdge to shortEdge else shortEdge to longEdge
+            val halfShort = shortEdge / 2
+            val evenShort = halfShort * 2
+            val longEdge = halfShort * maxOf(width, height) / minOf(width, height) * 2
+            return if (width > height) longEdge to evenShort else evenShort to longEdge
         }
 
         // Desktop commands use picture coordinates. On a slow connection
