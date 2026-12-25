@@ -1,21 +1,72 @@
 <resources>
-    <style name="InstantPopupMenu" parent="android:style/Widget.Material.PopupMenu">
-        <item name="android:popupBackground">@drawable/menu_panel</item>
-        <item name="android:popupElevation">0dp</item>
-        <item name="android:popupAnimationStyle">@empty</item>
-        <item name="android:popupEnterTransition">@empty</item>
-        <item name="android:popupExitTransition">@empty</item>
+    <style name="JoyrideBottomSheetModal" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/joyride_surface</item>
+        <item name="shapeAppearanceOverlay">@style/JoyrideSheetShape</item>
     </style>
-    <style name="OptionsDialog" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:windowBackground">@drawable/dialog_panel</item>
-        <item name="android:colorAccent">#67B3FF</item>
+    <style name="JoyrideSheetShape">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">32dp</item>
+        <item name="cornerSizeTopRight">32dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
     </style>
-    <style name="App" parent="android:style/Theme.Material.NoActionBar">
+    <style name="JoyrideBottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/JoyrideBottomSheetModal</item>
+        <item name="colorPrimary">@color/joyride_blue</item>
+        <item name="colorOnPrimary">@color/joyride_on_primary</item>
+        <item name="colorPrimaryContainer">@color/joyride_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/joyride_on_primary_container</item>
+        <item name="colorSurface">@color/joyride_surface</item>
+        <item name="colorSurfaceContainerLow">@color/joyride_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/joyride_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/joyride_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/joyride_surface_container_highest</item>
+        <item name="colorOnSurface">@color/joyride_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/joyride_on_surface_variant</item>
+        <item name="colorOutline">@color/joyride_outline</item>
+        <item name="colorOutlineVariant">@color/joyride_outline_variant</item>
+        <item name="colorError">@color/joyride_error</item>
+        <item name="colorErrorContainer">@color/joyride_error_container</item>
+        <item name="android:navigationBarColor">@color/joyride_surface</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="OptionsDialog" parent="ThemeOverlay.Material3Expressive.Dialog.Alert">
+        <item name="colorPrimary">@color/joyride_blue</item>
+        <item name="colorOnPrimary">@color/joyride_on_primary</item>
+        <item name="colorPrimaryContainer">@color/joyride_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/joyride_on_primary_container</item>
+        <item name="colorSurface">@color/joyride_surface_container</item>
+        <item name="colorSurfaceContainer">@color/joyride_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/joyride_surface_container_high</item>
+        <item name="colorOnSurface">@color/joyride_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/joyride_on_surface_variant</item>
+        <item name="colorOutline">@color/joyride_outline</item>
+        <item name="colorOutlineVariant">@color/joyride_outline_variant</item>
+        <item name="colorError">@color/joyride_error</item>
+        <item name="dialogCornerRadius">28dp</item>
+    </style>
+    <style name="App" parent="Theme.Material3Expressive.Dark.NoActionBar">
         <item name="android:windowBackground">#000000</item>
         <item name="android:colorAccent">@color/joyride_blue</item>
+        <item name="colorPrimary">@color/joyride_blue</item>
+        <item name="colorOnPrimary">@color/joyride_on_primary</item>
+        <item name="colorPrimaryContainer">@color/joyride_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/joyride_on_primary_container</item>
+        <item name="colorSurface">@color/joyride_surface</item>
+        <item name="colorSurfaceContainerLow">@color/joyride_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/joyride_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/joyride_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/joyride_surface_container_highest</item>
+        <item name="colorOnSurface">@color/joyride_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/joyride_on_surface_variant</item>
+        <item name="colorOutline">@color/joyride_outline</item>
+        <item name="colorOutlineVariant">@color/joyride_outline_variant</item>
+        <item name="colorError">@color/joyride_error</item>
+        <item name="colorErrorContainer">@color/joyride_error_container</item>
+        <item name="materialAlertDialogTheme">@style/OptionsDialog</item>
+        <item name="bottomSheetDialogTheme">@style/JoyrideBottomSheet</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:alertDialogTheme">@style/OptionsDialog</item>
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">sans-serif</item>
     </style>
 </resources>

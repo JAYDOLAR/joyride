@@ -24,6 +24,10 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
     private val banner = SkydiveAnnouncement(ax, announcementMs)
     private val ink = SkydiveInk(ax)
     private val pointer = SkydivePointer(ax)
+    private var approvalView: View? = null
+    private var approvalDone: ((Boolean) -> Unit)? = null
+    private val approvalTimeout = Runnable { finishApproval(false) }
+    val isApprovalShowing get() = approvalView != null
     private val layer = FrameLayout(ax).apply {
         clipChildren = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -57,6 +61,124 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
 
     fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 100) {
         pointer.point(x, y, press, travelMs)
+    }
+
+    fun requestApproval(request: ApprovalRequest, done: (Boolean) -> Unit) {
+        if (approvalView != null) return done(false)
+        if (!layer.isAttachedToWindow ||
+            ax.getSystemService(android.app.KeyguardManager::class.java)!!.isKeyguardLocked ||
+            !ax.getSystemService(android.os.PowerManager::class.java)!!.isInteractive) {
+            return done(false)
+        }
+        val card = LinearLayout(ax).apply {
+            orientation = LinearLayout.VERTICAL
+            elevation = dp(10).toFloat()
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            background = GradientDrawable().apply {
+                setColor(0xff1b1b1f.toInt())
+                cornerRadius = dp(28).toFloat()
+                setStroke(maxOf(1, dp(1)), 0xff2c2c33.toInt())
+            }
+            val badge = TextView(ax).apply {
+                text = request.risk
+                textSize = 11f
+                setTextColor(0xffd2e7ff.toInt())
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                letterSpacing = 0.03f
+                setPadding(dp(11), dp(5), dp(11), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(0xff173152.toInt())
+                    cornerRadius = dp(100).toFloat()
+                }
+            }
+            addView(badge, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(TextView(ax).apply {
+                text = request.title
+                textSize = 17f
+                letterSpacing = -0.01f
+                setTextColor(0xffefeff4.toInt())
+                typeface = Typeface.create(Typeface.SANS_SERIF, 700, false)
+                setPadding(0, dp(12), 0, 0)
+            })
+            addView(TextView(ax).apply {
+                text = request.detail
+                textSize = 13.5f
+                setTextColor(0xffa4a4ae.toInt())
+                setPadding(0, dp(4), 0, 0)
+            })
+            addView(TextView(ax).apply {
+                text = "Only you can approve · Auto-cancels in 25s"
+                textSize = 11.5f
+                setTextColor(0xff7e7e88.toInt())
+                setPadding(0, dp(10), 0, dp(14))
+            })
+            val buttons = LinearLayout(ax).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                val denyBtn = TextView(ax).apply {
+                    text = "Cancel"
+                    textSize = 14f
+                    setTextColor(0xffefeff4.toInt())
+                    typeface = Typeface.create(Typeface.SANS_SERIF, 600, false)
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(44)
+                    setPadding(dp(18), dp(8), dp(18), dp(8))
+                    background = GradientDrawable().apply {
+                        setColor(0xff25252b.toInt())
+                        cornerRadius = dp(100).toFloat()
+                    }
+                    setOnClickListener { finishApproval(false) }
+                }
+                val allowBtn = TextView(ax).apply {
+                    text = "Allow once"
+                    textSize = 14f
+                    setTextColor(0xff001a36.toInt())
+                    typeface = Typeface.create(Typeface.SANS_SERIF, 600, false)
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(44)
+                    setPadding(dp(20), dp(8), dp(20), dp(8))
+                    background = GradientDrawable().apply {
+                        setColor(0xff459dff.toInt())
+                        cornerRadius = dp(100).toFloat()
+                    }
+                    setOnClickListener { finishApproval(true) }
+                }
+                addView(denyBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    marginEnd = dp(10)
+                })
+                addView(allowBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            }
+            addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val params = layout(
+            (ax.resources.displayMetrics.widthPixels - dp(32)).coerceAtMost(dp(420)),
+            WRAP_CONTENT,
+            FLAG_NOT_FOCUSABLE,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = topInset + dp(18)
+            title = "Joyride permission confirmation"
+        }
+        approvalDone = done
+        approvalView = card
+        try {
+            wm.addView(card, params)
+            card.postDelayed(approvalTimeout, 25_000L)
+        } catch (_: RuntimeException) {
+            approvalView = null
+            approvalDone = null
+            done(false)
+        }
+    }
+
+    private fun finishApproval(approved: Boolean) {
+        val view = approvalView ?: return
+        val callback = approvalDone
+        approvalView = null
+        approvalDone = null
+        view.removeCallbacks(approvalTimeout)
+        if (view.parent != null) runCatching { wm.removeViewImmediate(view) }
+        callback?.invoke(approved)
     }
 
     fun targetChanged(available: Boolean) {
@@ -99,6 +221,7 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
     }
 
     override fun close() {
+        finishApproval(false)
         targetChanged(false)
         if (layer.parent != null) wm.removeViewImmediate(layer)
     }

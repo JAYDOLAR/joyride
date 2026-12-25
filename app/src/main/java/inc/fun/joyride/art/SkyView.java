@@ -60,6 +60,11 @@ final class SkyView extends KineticView {
         requestRender();
     }
 
+    void setEmblemGemini(boolean gemini) {
+        renderer.showGeminiEmblem = gemini;
+        requestRender();
+    }
+
     void position(float centerY, float diameter) {
         synchronized (motion) { motion.layout(centerY, diameter); }
         requestRender();

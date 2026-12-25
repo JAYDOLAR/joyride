@@ -1,3 +1,21 @@
 <resources>
     <color name="joyride_blue">#459DFF</color>
+    <color name="joyride_on_primary">#001A36</color>
+    <color name="joyride_primary_container">#173152</color>
+    <color name="joyride_on_primary_container">#D2E7FF</color>
+    <color name="joyride_surface">#111113</color>
+    <color name="joyride_surface_container_low">#16161A</color>
+    <color name="joyride_surface_container">#1B1B1F</color>
+    <color name="joyride_surface_container_high">#25252B</color>
+    <color name="joyride_surface_container_highest">#303038</color>
+    <color name="joyride_on_surface">#EFEFF4</color>
+    <color name="joyride_on_surface_variant">#A4A4AE</color>
+    <color name="joyride_outline">#4A4A54</color>
+    <color name="joyride_outline_variant">#2C2C33</color>
+    <color name="joyride_error">#FF7B80</color>
+    <color name="joyride_error_container">#381C20</color>
+    <color name="joyride_positive">#7AE2B5</color>
+    <color name="joyride_positive_container">#143227</color>
+    <color name="joyride_warning">#FFBE76</color>
+    <color name="joyride_warning_container">#332517</color>
 </resources>

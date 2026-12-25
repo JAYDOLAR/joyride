@@ -6,3 +6,13 @@
 -keepclasseswithmembers,includedescriptorclasses class org.jni_zero.** {
     @org.jni_zero.CalledByNative *;
 }
+-keep class com.google.genai.** { *; }
+
+# google-auth-library-oauth2-http references optional SLF4J APIs not bundled on Android.
+-dontwarn org.slf4j.ILoggerFactory
+-dontwarn org.slf4j.Logger
+-dontwarn org.slf4j.LoggerFactory
+-dontwarn org.slf4j.MDC
+-dontwarn org.slf4j.event.Level
+-dontwarn org.slf4j.helpers.NOPLogger
+-dontwarn org.slf4j.spi.LoggingEventBuilder

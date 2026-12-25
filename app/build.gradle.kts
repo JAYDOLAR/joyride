@@ -6,7 +6,11 @@ android {
     // F-Droid requires the APK signature block to omit Play dependency metadata.
     dependenciesInfo { includeInApk = false }
     // Package native libraries unchanged so builds match with or without the NDK.
-    packaging.jniLibs.keepDebugSymbols += "**/*.so"
+    packaging {
+        jniLibs.keepDebugSymbols += "**/*.so"
+        // Multiple Google API/Auth and Apache HttpClient JARs ship duplicate metadata files.
+        resources.excludes += setOf("META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
+    }
     defaultConfig {
         applicationId = "inc.fun.joyride"
         minSdk = 33
@@ -48,7 +52,9 @@ android {
 dependencies {
     implementation("androidx.activity:activity:1.13.0")
     implementation("androidx.browser:browser:1.10.0")
+    implementation("com.google.android.material:material:1.14.0")
     implementation("io.github.dokar3:quickjs-kt-android:1.0.3")
+    implementation("com.google.genai:google-genai:2.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("io.github.webrtc-sdk:android:150.7871.10")
     androidTestImplementation("androidx.test:runner:1.7.0")

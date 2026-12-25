@@ -99,9 +99,10 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
                 "" -> {
                     val endX = p.getInt("to_x") * sx
                     val endY = p.getInt("to_y") * sy
+                    val duration = p.optLong("duration_ms", 200L).coerceIn(100L, 2_500L)
                     val path = at(x, y).apply { lineTo(endX, endY) }
-                    overlay.point(endX, endY, false, 200)
-                    dispatch(StrokeDescription(path, 0, 200), done)
+                    overlay.point(endX, endY, false, duration)
+                    dispatch(StrokeDescription(path, 0, duration), done)
                 }
                 else -> done(false)
             }
